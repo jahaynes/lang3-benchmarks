@@ -32,6 +32,25 @@ REPEATS = 7
 N = 20
 EXPECTED = f"Result: {math.factorial(N)}\n"
 SECONDS = 0.5  # at least this long for each timing of many rounds
+MEMORY_RUNS = 5
+GNU_TIME = "/usr/bin/time"
+
+
+def pin():
+    """Keep to one core, on Linux, and a fast one if the cores differ."""
+    if not hasattr(os, "sched_setaffinity"):
+        return
+    cpus = os.sched_getaffinity(0)
+    try:
+        with open("/sys/devices/cpu_core/cpus") as f:  # Intel's fast cores
+            ranges = [r.split("-") for r in f.read().strip().split(",")]
+        fast = {c for r in ranges for c in range(int(r[0]), int(r[-1]) + 1)}
+        cpus = cpus & fast or cpus
+    except (OSError, ValueError):
+        pass
+    cpu = max(cpus)  # the first ones tend to be busier
+    os.sched_setaffinity(0, {cpu})
+    print(f"Pinned to CPU {cpu}\n")
 
 
 def run(cmd, stdin=""):
@@ -57,6 +76,16 @@ def timed(cmd, rounds):
     return taken, memory
 
 
+def peak_memory(cmd):
+    """Peak memory in bytes, on Linux. A process's ru_maxrss there starts from the
+    peak of the one that launched it, so this has GNU time launch it, which is
+    smaller than any of the programs, where Python is larger than most."""
+    p = subprocess.run([GNU_TIME, "-f", "%M", *cmd], input=f"{N}\n1\n",
+                       capture_output=True, text=True, check=True)
+    assert EXPECTED in p.stdout, (cmd, p.stdout)
+    return int(p.stderr.split()[-1]) * 1024
+
+
 def whole_programs():
     results = {name: [] for name in PROGRAMS}
     for i in range(RUNS + 5):
@@ -68,8 +97,13 @@ def whole_programs():
     print(f"{'':24}{'median ms':>10}{'min ms':>10}{'peak MB':>10}")
     for name, rs in results.items():
         times = [t * 1e3 for t, _ in rs]
-        memory = statistics.median(m for _, m in rs) / 1e6
-        print(f"{name:24}{statistics.median(times):10.2f}{min(times):10.2f}{memory:10.1f}")
+        if sys.platform != "linux":
+            memory = f"{statistics.median(m for _, m in rs) / 1e6:.1f}"
+        elif os.path.exists(GNU_TIME):
+            memory = f"{statistics.median(peak_memory(PROGRAMS[name]) for _ in range(MEMORY_RUNS)) / 1e6:.1f}"
+        else:
+            memory = "?"  # needs GNU time
+        print(f"{name:24}{statistics.median(times):10.2f}{min(times):10.2f}{memory:>10}")
 
 
 def calls():
@@ -96,6 +130,7 @@ def calls():
 
 if subprocess.run(["./build.sh"]).returncode != 0:
     sys.exit("bench.py: the build failed")
+pin()
 if "calls" not in sys.argv:
     whole_programs()
 if "programs" not in sys.argv:
