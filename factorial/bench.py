@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Compares factorial in lang3, C, Haskell, Rust, Go, Java, JavaScript and
-Python. Runs build.sh first, which compiles only what has changed.
+"""Compares factorial in lang3, C, Haskell, Rust, Go, Java, C#, JavaScript
+and Python. Runs build.sh first, which compiles only what has changed.
 
 Every program reads n, then how many rounds of factorial n to do.
 
@@ -28,6 +28,7 @@ PROGRAMS = {
     "Rust, overflow checked": ["build/factorial_rs_checked"],
     "Go": ["build/factorial_go"],
     "Java": ["java", "-cp", "build", "factorial_java"],
+    "C#": ["dotnet", "build/cs/factorial_cs.dll"],
     "JavaScript": ["node", "factorial_js.js"],
     "JavaScript, BigInt": ["node", "factorial_js.js", "bigint"],
     "Python, math.factorial": [PY, "factorial_py.py", "builtin"],
@@ -35,7 +36,7 @@ PROGRAMS = {
 }
 RUNS = 200
 REPEATS = 7
-N = 20
+N = 18  # the most that fits in the 53 bits of a JavaScript Number
 EXPECTED = f"Result: {math.factorial(N)}\n"
 SECONDS = 0.5  # at least this long for each timing of many rounds
 MEMORY_RUNS = 5
@@ -134,9 +135,13 @@ def calls():
 
 if subprocess.run(["./build.sh"]).returncode != 0:
     sys.exit("bench.py: the build failed")
-if not os.path.exists("build/factorial_rs_checked"):
-    print("Leaving out Rust, as there's no rustc\n")
-    PROGRAMS = {name: cmd for name, cmd in PROGRAMS.items() if not name.startswith("Rust")}
+for language, built, compiler in [
+    ("Rust", "build/factorial_rs_checked", "rustc"),
+    ("C#", "build/cs/factorial_cs.dll", "dotnet"),
+]:
+    if not os.path.exists(built):
+        print(f"Leaving out {language}, as there's no {compiler}\n")
+        PROGRAMS = {name: cmd for name, cmd in PROGRAMS.items() if not name.startswith(language)}
 pin()
 if "calls" not in sys.argv:
     whole_programs()

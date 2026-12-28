@@ -31,13 +31,20 @@ build() {
 # javac takes a directory, and names the file after the class.
 javac_to() { javac -Xlint:all -d "$(dirname "$2")" "$3"; }
 
+# dotnet takes a directory too, and puts several files there.
+dotnet_to() { DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet build "$3" -c Release -v quiet --nologo -o "$(dirname "$2")"; }
+
 build build/factorial_l3 factorial.l3 "$L3C" -I "$L3_STDLIB"
 build build/factorial_c factorial_c.c clang -O2 -Wall
 build build/factorial_c_checked factorial_c.c clang -O2 -Wall -DCHECKED
 build build/factorial_hs factorial_hs.hs ghc -v0 -O2 -Wall -outputdir build/obj/factorial
 build build/factorial_go factorial_go.go go build
 build build/factorial_java.class factorial_java.java javac_to
-if command -v rustc >/dev/null; then # bench.py leaves Rust out if it's not built
+# bench.py leaves these out if they're not built.
+if command -v rustc >/dev/null; then
     build build/factorial_rs factorial_rs.rs rustc -C opt-level=3
     build build/factorial_rs_checked factorial_rs.rs rustc -C opt-level=3 -C overflow-checks=on
+fi
+if command -v dotnet >/dev/null; then
+    build build/cs/factorial_cs.dll factorial_cs.cs dotnet_to
 fi
