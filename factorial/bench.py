@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Compares factorial in lang3, C, Haskell and Python. Runs build.sh first,
-which compiles only what has changed.
+"""Compares factorial in lang3, C, Haskell, Rust, Go, Java, JavaScript and
+Python. Runs build.sh first, which compiles only what has changed.
 
 Every program reads n, then how many rounds of factorial n to do.
 
@@ -24,6 +24,12 @@ PROGRAMS = {
     "C, overflow checked": ["build/factorial_c_checked"],
     "lang3": ["build/factorial_l3"],
     "Haskell": ["build/factorial_hs"],
+    "Rust": ["build/factorial_rs"],
+    "Rust, overflow checked": ["build/factorial_rs_checked"],
+    "Go": ["build/factorial_go"],
+    "Java": ["java", "-cp", "build", "factorial_java"],
+    "JavaScript": ["node", "factorial_js.js"],
+    "JavaScript, BigInt": ["node", "factorial_js.js", "bigint"],
     "Python, math.factorial": [PY, "factorial_py.py", "builtin"],
     "Python": [PY, "factorial_py.py"],
 }
@@ -37,20 +43,18 @@ GNU_TIME = "/usr/bin/time"
 
 
 def pin():
-    """Keep to one core, on Linux, and a fast one if the cores differ."""
+    """Keep to the fast cores, on Linux, if they differ. Not to only one of them, as
+    Go, Java and Node have threads of their own, and start more slowly on one."""
     if not hasattr(os, "sched_setaffinity"):
         return
-    cpus = os.sched_getaffinity(0)
     try:
         with open("/sys/devices/cpu_core/cpus") as f:  # Intel's fast cores
             ranges = [r.split("-") for r in f.read().strip().split(",")]
         fast = {c for r in ranges for c in range(int(r[0]), int(r[-1]) + 1)}
-        cpus = cpus & fast or cpus
+        os.sched_setaffinity(0, fast & os.sched_getaffinity(0))
     except (OSError, ValueError):
-        pass
-    cpu = max(cpus)  # the first ones tend to be busier
-    os.sched_setaffinity(0, {cpu})
-    print(f"Pinned to CPU {cpu}\n")
+        return  # they're all the same, or none of the fast ones are allowed
+    print(f"Pinned to the fast cores, {sorted(os.sched_getaffinity(0))}\n")
 
 
 def run(cmd, stdin=""):
@@ -123,13 +127,16 @@ def calls():
     fastest = statistics.median(results["C"])
     print(f"\nOne call of factorial {N}, {REPEATS} timings\n")
     print(f"{'':24}{'median ns':>10}{'min ns':>10}{'vs C':>10}")
-    for name, ts in results.items():
+    for name, ts in sorted(results.items(), key=lambda r: statistics.median(r[1])):
         m = statistics.median(ts)
         print(f"{name:24}{m:10.2f}{min(ts):10.2f}{m / fastest:9.1f}x")
 
 
 if subprocess.run(["./build.sh"]).returncode != 0:
     sys.exit("bench.py: the build failed")
+if not os.path.exists("build/factorial_rs_checked"):
+    print("Leaving out Rust, as there's no rustc\n")
+    PROGRAMS = {name: cmd for name, cmd in PROGRAMS.items() if not name.startswith("Rust")}
 pin()
 if "calls" not in sys.argv:
     whole_programs()

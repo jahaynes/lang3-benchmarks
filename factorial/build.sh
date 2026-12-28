@@ -28,7 +28,16 @@ build() {
     touch "$out" # ghc leaves it alone if only the time of the source changed
 }
 
+# javac takes a directory, and names the file after the class.
+javac_to() { javac -Xlint:all -d "$(dirname "$2")" "$3"; }
+
 build build/factorial_l3 factorial.l3 "$L3C" -I "$L3_STDLIB"
 build build/factorial_c factorial_c.c clang -O2 -Wall
 build build/factorial_c_checked factorial_c.c clang -O2 -Wall -DCHECKED
 build build/factorial_hs factorial_hs.hs ghc -v0 -O2 -Wall -outputdir build/obj/factorial
+build build/factorial_go factorial_go.go go build
+build build/factorial_java.class factorial_java.java javac_to
+if command -v rustc >/dev/null; then # bench.py leaves Rust out if it's not built
+    build build/factorial_rs factorial_rs.rs rustc -C opt-level=3
+    build build/factorial_rs_checked factorial_rs.rs rustc -C opt-level=3 -C overflow-checks=on
+fi
