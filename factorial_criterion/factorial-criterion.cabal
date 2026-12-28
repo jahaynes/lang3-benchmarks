@@ -1,0 +1,15 @@
+cabal-version: 3.0
+name:          factorial-criterion
+version:       0.1.0.0
+build-type:    Simple
+
+executable bench
+    main-is:          Bench.hs
+    default-language: GHC2021
+    ghc-options:      -O2 -Wall -threaded
+    build-depends:
+        base
+      , criterion
+      , deepseq
+      , directory
+      , process

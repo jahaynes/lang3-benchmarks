@@ -1,0 +1,52 @@
+import Core.Allocator (bytesHeld)
+import Core.Int       (fromDecimal, toDecimal)
+
+factorial : Int -> Int
+factorial m =
+    let go acc n =
+        view n of
+            1 -> acc
+            _ -> go (acc * n) (n - 1) in
+    if m < 1
+        then undefined
+        else go 1 m
+
+main : () ->IO ()
+main () =
+    @sand
+    let ret = run @sand ()
+    summary "Bytes held" (bytesHeld @sand ())
+    ret
+
+run : () ->IO ()
+run () = serve (readInt ())
+
+-- Each line is a number of rounds to do, and is answered before the next is read.
+serve : Int ->IO ()
+serve n =
+    if isEOF () then () else
+        let rounds = readInt ()
+        summary "Result" (repeated n rounds n)
+        serve n
+
+-- factorial n, worked out once a round. Each round's argument depends on the last
+-- result, so that no compiler can work it out only once: it's always n, as n <= n!.
+repeated : (Int, Int, Int) -> Int
+repeated n rounds x =
+    view rounds of
+        0 -> x
+        _ -> repeated n (rounds - 1) (factorial (if x < n then x else n))
+
+readInt : () ->IO Int
+readInt () =
+    @tmp
+    view fromDecimal @tmp (readLine @tmp ()) of
+        Nothing -> error "expected a number"
+        Just n -> n
+
+summary : (Bytes, Int) ->IO ()
+summary prefix val =
+    @tmp
+    let a = (<>) @tmp ": " (toDecimal @tmp val)
+    let b = (<>) @tmp prefix a
+    putLine @tmp b

@@ -1,0 +1,5 @@
+# The same as lang3's, so that they share a GHC.
+snapshot:
+  url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/lts/25/1.yaml
+
+packages: [.]
